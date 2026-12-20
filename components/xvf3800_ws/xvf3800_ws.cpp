@@ -2,7 +2,10 @@
 
 #include "esphome/core/log.h"
 
+#include <cstring>
+
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_event.h"
 #include "esp_websocket_client.h"
 
@@ -21,6 +24,22 @@ void Xvf3800Ws::setup() {
     // Downlink from the server is mono 24 kHz s16le.
     this->speaker_->set_audio_stream_info(audio::AudioStreamInfo(16, 1, 24000));
   }
+  // RX-Ringpuffer im PSRAM (malloc nutzt hier nur internen RAM: SPIRAM_USE_CAPS_ALLOC)
+  this->rx_cap_ = 512 * 1024;
+  this->rx_buf_ = static_cast<uint8_t *>(
+      heap_caps_malloc(this->rx_cap_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (this->rx_buf_ == nullptr) {
+    this->rx_cap_ = 48 * 1024;
+    this->rx_buf_ = static_cast<uint8_t *>(
+        heap_caps_malloc(this->rx_cap_, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    ESP_LOGW(TAG, "PSRAM-Puffer nicht verfuegbar, nutze %u KB internen RAM", (unsigned) (this->rx_cap_ / 1024));
+  }
+  if (this->rx_buf_ == nullptr) {
+    this->rx_cap_ = 0;
+    this->mark_failed();
+    return;
+  }
+
   this->mic_source_->add_data_callback(
       [this](const std::vector<uint8_t> &data) { this->on_mic_data_(data); });
   this->mic_source_->start();
@@ -28,29 +47,26 @@ void Xvf3800Ws::setup() {
 }
 
 void Xvf3800Ws::loop() {
-  if (this->speaker_ == nullptr) {
+  if (this->speaker_ == nullptr || this->rx_buf_ == nullptr) {
     return;
   }
   bool should_stop = false;
   {
     std::lock_guard<std::mutex> lock(this->rx_mutex_);
-    if (this->rx_offset_ < this->rx_buffer_.size()) {
-      // TTS-Audio kommt schneller als Echtzeit -> nur so viel schreiben, wie der Speaker annimmt.
+    if (this->rx_fill_ > 0) {
       if (!this->speaker_->is_running()) {
         this->speaker_->start();
       }
-      size_t n = this->speaker_->play(this->rx_buffer_.data() + this->rx_offset_,
-                                      this->rx_buffer_.size() - this->rx_offset_, (TickType_t) 0);
-      this->rx_offset_ += n;
-      if (this->rx_offset_ >= this->rx_buffer_.size()) {
-        this->rx_buffer_.clear();
-        this->rx_offset_ = 0;
-      } else if (this->rx_offset_ > 8192) {
-        this->rx_buffer_.erase(this->rx_buffer_.begin(), this->rx_buffer_.begin() + this->rx_offset_);
-        this->rx_offset_ = 0;
+      // zusammenhaengendes Stueck bis zum Pufferende schreiben; Speaker nimmt nur so viel an, wie Platz ist
+      size_t contig = this->rx_fill_;
+      size_t to_end = this->rx_cap_ - this->rx_tail_;
+      if (contig > to_end) {
+        contig = to_end;
       }
+      size_t written = this->speaker_->play(this->rx_buf_ + this->rx_tail_, contig, (TickType_t) 0);
+      this->rx_tail_ = (this->rx_tail_ + written) % this->rx_cap_;
+      this->rx_fill_ -= written;
     } else {
-      // Puffer leer: Speaker stoppen, wenn nichts mehr nachkommt und nichts mehr klingt.
       should_stop = this->speaker_->is_running() && this->last_audio_rx_ms_ != 0 &&
                     (millis() - this->last_audio_rx_ms_ > 1500) && !this->speaker_->has_buffered_data();
     }
@@ -140,18 +156,26 @@ void Xvf3800Ws::on_ws_event_(int32_t event_id, void *event_data) {
 }
 
 void Xvf3800Ws::handle_binary_(const uint8_t *data, size_t len) {
-  if (this->speaker_ == nullptr || len == 0) {
+  if (this->speaker_ == nullptr || this->rx_buf_ == nullptr || len == 0) {
     return;
   }
-  // Kleiner Jitter-Puffer (~1 s bei 24 kHz/16 bit mono); der Server sendet im Echtzeit-Takt.
-  // Wichtig: kein grosser Heap-Puffer - PSRAM ist hier nicht malloc-faehig (SPIRAM_USE_CAPS_ALLOC).
-  const size_t kMaxBuffered = 48 * 1024;
   {
     std::lock_guard<std::mutex> lock(this->rx_mutex_);
-    if (this->rx_buffer_.size() - this->rx_offset_ + len > kMaxBuffered) {
+    size_t free_space = this->rx_cap_ - this->rx_fill_;
+    if (free_space == 0) {
       return;
     }
-    this->rx_buffer_.insert(this->rx_buffer_.end(), data, data + len);
+    size_t n = len < free_space ? len : free_space;
+    size_t first = this->rx_cap_ - this->rx_head_;
+    if (first > n) {
+      first = n;
+    }
+    memcpy(this->rx_buf_ + this->rx_head_, data, first);
+    if (n > first) {
+      memcpy(this->rx_buf_, data + first, n - first);
+    }
+    this->rx_head_ = (this->rx_head_ + n) % this->rx_cap_;
+    this->rx_fill_ += n;
   }
   this->last_audio_rx_ms_ = millis();
 }

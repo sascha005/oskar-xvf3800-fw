@@ -46,8 +46,11 @@ class Xvf3800Ws : public Component {
   int phase_{0};
 
   uint32_t last_audio_rx_ms_{0};
-  std::vector<uint8_t> rx_buffer_;
-  size_t rx_offset_{0};
+  uint8_t *rx_buf_{nullptr};
+  size_t rx_cap_{0};
+  size_t rx_head_{0};
+  size_t rx_tail_{0};
+  size_t rx_fill_{0};
   std::mutex rx_mutex_;
   uint32_t last_connect_attempt_ms_{0};
   std::string text_buffer_;
