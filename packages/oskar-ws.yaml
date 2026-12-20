@@ -1,0 +1,35 @@
+# =============================================================================
+# Oskar/Ukko WebSocket-Transport (xvf3800_ws)
+# 16 kHz PCM mono -> Ukko, 24 kHz TTS zurück, Phasen für den LED-Ring
+# =============================================================================
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/sascha005/oskar-xvf3800-fw
+      ref: main
+    components: [xvf3800_ws]
+
+xvf3800_ws:
+  id: oskar_ws
+  url: ${oskar_ws_url}
+  microphone:
+    microphone: i2s_mics
+    channels: 0
+  speaker: announcement_resampling_speaker
+
+# Server-Phase -> voice_assistant_phase -> LED-Ring
+interval:
+  - interval: 200ms
+    then:
+      - lambda: |-
+          static int last_phase = -1;
+          int p = id(oskar_ws).get_phase();
+          if (p == last_phase) return;
+          last_phase = p;
+          int va = ${voice_assist_idle_phase_id};
+          if (p == 1) va = ${voice_assist_listening_for_command_phase_id};
+          else if (p == 2) va = ${voice_assist_thinking_phase_id};
+          else if (p == 3) va = ${voice_assist_replying_phase_id};
+          id(voice_assistant_phase) = va;
+          id(control_leds).execute();

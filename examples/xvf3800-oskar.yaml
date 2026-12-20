@@ -1,0 +1,38 @@
+# =============================================================================
+# reSpeaker XVF3800 — Oskar/Ukko WebSocket voice input (ohne microWakeWord)
+# Nur diese Datei in ESPHome anlegen; Pakete + Component kommen aus dem Repo.
+# =============================================================================
+
+substitutions:
+  name: respeaker-xvf3800-assistant
+  friendly_name: reSpeaker XVF3800 Assistant
+  oskar_ws_url: wss://vi.loos-it.cloud/xvf
+
+packages:
+  oskar_fw:
+    url: https://github.com/sascha005/oskar-xvf3800-fw
+    ref: main
+    refresh: 1d
+    files:
+      - packages/base.yaml
+      - packages/hardware.yaml
+      - packages/leds.yaml
+      - packages/voice-assistant.yaml
+      - packages/timers-alarm.yaml
+      - packages/oskar-ws.yaml
+
+api:
+  encryption:
+    key: !secret api_key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: XVF3800 Fallback Hotspot
+    password: !secret ap_password
+
+ota:
+  - platform: esphome
+    id: ota_esphome
+    password: !secret ota_password
