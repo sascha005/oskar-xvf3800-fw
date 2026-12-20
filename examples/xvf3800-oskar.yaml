@@ -12,7 +12,7 @@ packages:
   oskar_fw:
     url: https://github.com/sascha005/oskar-xvf3800-fw
     ref: main
-    refresh: 1d
+    refresh: 0s
     files:
       - packages/base.yaml
       - packages/hardware.yaml
@@ -23,16 +23,17 @@ packages:
 
 api:
   encryption:
-    key: !secret api_key
+    key: !secret xvf3800_api_encryption_key
 
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   ap:
     ssid: XVF3800 Fallback Hotspot
-    password: !secret ap_password
+    password: !secret xvf3800_fallback_ap_password
 
 ota:
   - platform: esphome
     id: ota_esphome
-    password: !secret ota_password
+    encryption:
+      key: !secret xvf3800_api_encryption_key

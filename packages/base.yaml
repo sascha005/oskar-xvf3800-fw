@@ -18,7 +18,8 @@ substitutions:
   # It selects the C++ components and the DFU firmware. Each release sets it to
   # its own tag, so a pinned package stays consistent. Set it to "main" to
   # follow the newest code.
-  respeaker_ref: 2026.10.2
+  # d2334298 = "Format the XMOS firmware version without str_sprintf" (baut mit ESPHome 2026.11+/2026.12)
+  respeaker_ref: d2334298acb9b6b87d4563057c374d9d8540b744
 
   # --- Tuning --------------------------------------------------------------
   # Set this to "true" if your network does not broadcast its SSID.
