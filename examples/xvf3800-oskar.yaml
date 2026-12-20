@@ -7,6 +7,8 @@ substitutions:
   name: respeaker-xvf3800-assistant
   friendly_name: reSpeaker XVF3800 Assistant
   oskar_ws_url: wss://vi.loos-it.cloud/xvf
+  # C++-Fix fuer ESPHome 2026.11+/2026.12 (kein str_sprintf mehr)
+  respeaker_ref: d2334298acb9b6b87d4563057c374d9d8540b744
 
 packages:
   oskar_fw:
