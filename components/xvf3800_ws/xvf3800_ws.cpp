@@ -2,6 +2,7 @@
 
 #include "esphome/core/log.h"
 
+#include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_websocket_client.h"
 
@@ -53,6 +54,8 @@ void Xvf3800Ws::connect_() {
   cfg.ping_interval_sec = 30;
   cfg.pingpong_timeout_sec = 60;
   cfg.disable_pingpong_discon = true;
+  // TLS (wss://): Zertifikat gegen den ESP-IDF-CA-Bundle pruefen
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
 
   auto *handle = esp_websocket_client_init(&cfg);
   if (handle == nullptr) {
