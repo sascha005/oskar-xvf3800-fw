@@ -31,26 +31,31 @@ void Xvf3800Ws::loop() {
   if (this->speaker_ == nullptr) {
     return;
   }
-  // TTS-Audio kommt schneller als Echtzeit -> Puffer leeren, nur so viel schreiben wie der Speaker annimmt.
-  if (this->rx_offset_ < this->rx_buffer_.size()) {
-    if (!this->speaker_->is_running()) {
-      this->speaker_->start();
+  bool should_stop = false;
+  {
+    std::lock_guard<std::mutex> lock(this->rx_mutex_);
+    if (this->rx_offset_ < this->rx_buffer_.size()) {
+      // TTS-Audio kommt schneller als Echtzeit -> nur so viel schreiben, wie der Speaker annimmt.
+      if (!this->speaker_->is_running()) {
+        this->speaker_->start();
+      }
+      size_t n = this->speaker_->play(this->rx_buffer_.data() + this->rx_offset_,
+                                      this->rx_buffer_.size() - this->rx_offset_, (TickType_t) 0);
+      this->rx_offset_ += n;
+      if (this->rx_offset_ >= this->rx_buffer_.size()) {
+        this->rx_buffer_.clear();
+        this->rx_offset_ = 0;
+      } else if (this->rx_offset_ > 8192) {
+        this->rx_buffer_.erase(this->rx_buffer_.begin(), this->rx_buffer_.begin() + this->rx_offset_);
+        this->rx_offset_ = 0;
+      }
+    } else {
+      // Puffer leer: Speaker stoppen, wenn nichts mehr nachkommt und nichts mehr klingt.
+      should_stop = this->speaker_->is_running() && this->last_audio_rx_ms_ != 0 &&
+                    (millis() - this->last_audio_rx_ms_ > 1500) && !this->speaker_->has_buffered_data();
     }
-    size_t n = this->speaker_->play(this->rx_buffer_.data() + this->rx_offset_,
-                                    this->rx_buffer_.size() - this->rx_offset_, (TickType_t) 0);
-    this->rx_offset_ += n;
-    if (this->rx_offset_ >= this->rx_buffer_.size()) {
-      this->rx_buffer_.clear();
-      this->rx_offset_ = 0;
-    } else if (this->rx_offset_ > 8192) {
-      this->rx_buffer_.erase(this->rx_buffer_.begin(), this->rx_buffer_.begin() + this->rx_offset_);
-      this->rx_offset_ = 0;
-    }
-    return;
   }
-  // Puffer leer: Speaker stoppen, wenn nichts mehr nachkommt und nichts mehr klingt.
-  if (this->speaker_->is_running() && this->last_audio_rx_ms_ != 0 &&
-      (millis() - this->last_audio_rx_ms_ > 1500) && !this->speaker_->has_buffered_data()) {
+  if (should_stop) {
     this->speaker_->stop();
   }
 }
@@ -140,10 +145,13 @@ void Xvf3800Ws::handle_binary_(const uint8_t *data, size_t len) {
   }
   // ~6 s Puffer bei 24 kHz / 16 bit mono
   const size_t kMaxBuffered = 300 * 1024;
-  if (this->rx_buffer_.size() - this->rx_offset_ > kMaxBuffered) {
-    return;
+  {
+    std::lock_guard<std::mutex> lock(this->rx_mutex_);
+    if (this->rx_buffer_.size() - this->rx_offset_ > kMaxBuffered) {
+      return;
+    }
+    this->rx_buffer_.insert(this->rx_buffer_.end(), data, data + len);
   }
-  this->rx_buffer_.insert(this->rx_buffer_.end(), data, data + len);
   this->last_audio_rx_ms_ = millis();
 }
 

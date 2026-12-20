@@ -7,6 +7,7 @@
 
 #include "esp_event.h"
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,7 @@ class Xvf3800Ws : public Component {
   uint32_t last_audio_rx_ms_{0};
   std::vector<uint8_t> rx_buffer_;
   size_t rx_offset_{0};
+  std::mutex rx_mutex_;
   uint32_t last_connect_attempt_ms_{0};
   std::string text_buffer_;
   size_t text_expected_{0};
