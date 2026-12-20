@@ -143,11 +143,12 @@ void Xvf3800Ws::handle_binary_(const uint8_t *data, size_t len) {
   if (this->speaker_ == nullptr || len == 0) {
     return;
   }
-  // ~6 s Puffer bei 24 kHz / 16 bit mono
-  const size_t kMaxBuffered = 300 * 1024;
+  // Kleiner Jitter-Puffer (~1 s bei 24 kHz/16 bit mono); der Server sendet im Echtzeit-Takt.
+  // Wichtig: kein grosser Heap-Puffer - PSRAM ist hier nicht malloc-faehig (SPIRAM_USE_CAPS_ALLOC).
+  const size_t kMaxBuffered = 48 * 1024;
   {
     std::lock_guard<std::mutex> lock(this->rx_mutex_);
-    if (this->rx_buffer_.size() - this->rx_offset_ > kMaxBuffered) {
+    if (this->rx_buffer_.size() - this->rx_offset_ + len > kMaxBuffered) {
       return;
     }
     this->rx_buffer_.insert(this->rx_buffer_.end(), data, data + len);
