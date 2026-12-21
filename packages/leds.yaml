@@ -17,6 +17,11 @@ substitutions:
   mic_mute_leds: "1, 4, 7, 10"
 
 globals:
+  # Route-Modus (0 = auto, 1 = local, 2 = cloud) - gesetzt von oskar-ws.yaml
+  - id: oskar_route_mode
+    type: int
+    restore_value: no
+    initial_value: '0'
   - id: user_led_ring_color_r
     type: float
     restore_value: yes
@@ -524,6 +529,7 @@ script:
           static bool last_init_progress = false;
           static bool last_mic_muted = false;
           static int last_reset_phase = 0;
+          static int last_route_mode = -1;
 
           bool respeaker_failed = id(respeaker).is_failed();
           bool wifi_connected = id(wifi_id).is_connected();
@@ -536,6 +542,7 @@ script:
           bool timer_active = id(is_timer_active);
           bool mic_muted = id(mic_mute_switch).state;
           int reset_phase = id(factory_reset_phase);
+          int route_mode = id(oskar_route_mode);
 
           // Only update if something actually changed
           bool needs_update = (
@@ -548,7 +555,8 @@ script:
             improv_ble != last_improv_ble ||
             init_progress != last_init_progress ||
             mic_muted != last_mic_muted ||
-            reset_phase != last_reset_phase
+            reset_phase != last_reset_phase ||
+            route_mode != last_route_mode
           );
 
           // A light change moves none of the states above, so the light sets an
@@ -569,6 +577,7 @@ script:
           last_init_progress = init_progress;
           last_mic_muted = mic_muted;
           last_reset_phase = reset_phase;
+          last_route_mode = route_mode;
 
           if (respeaker_failed) {
             id(control_leds_respeaker_startup_failed).execute();
@@ -615,7 +624,13 @@ script:
           } else if (mic_muted) {
             id(control_leds_muted).execute();
           } else if (voice_phase == ${voice_assist_idle_phase_id}) {
-            id(control_leds_voice_assistant_idle_phase).execute();
+            if (route_mode == 1) {
+              id(control_leds_voice_assistant_idle_phase_route_local).execute();
+            } else if (route_mode == 2) {
+              id(control_leds_voice_assistant_idle_phase_route_cloud).execute();
+            } else {
+              id(control_leds_voice_assistant_idle_phase).execute();
+            }
           }
 
   # Script executed if respeaker startup failed
@@ -829,6 +844,56 @@ script:
   # Script executed when the voice assistant is idle (waiting for a wake word).
   # The "LED Ring" light owns this state. If the light is off, the ring stays
   # dark.
+  # Route-Modus lokal: blauer solid-Ring im Idle
+  - id: control_leds_voice_assistant_idle_phase_route_local
+    then:
+      - if:
+          condition:
+            light.is_on: led_ring_light
+          then:
+            - script.execute:
+                id: led_set_effect
+                effect: "solid"
+                r: 0.0
+                g: 96.0
+                b: 255.0
+                speed: 0.05
+                brightness: 0.6
+          else:
+            - script.execute:
+                id: led_set_effect
+                effect: "off"
+                r: 0.0
+                g: 0.0
+                b: 0.0
+                speed: 0.0
+                brightness: 0.0
+
+  # Route-Modus cloud: oranger solid-Ring im Idle
+  - id: control_leds_voice_assistant_idle_phase_route_cloud
+    then:
+      - if:
+          condition:
+            light.is_on: led_ring_light
+          then:
+            - script.execute:
+                id: led_set_effect
+                effect: "solid"
+                r: 255.0
+                g: 96.0
+                b: 0.0
+                speed: 0.05
+                brightness: 0.6
+          else:
+            - script.execute:
+                id: led_set_effect
+                effect: "off"
+                r: 0.0
+                g: 0.0
+                b: 0.0
+                speed: 0.0
+                brightness: 0.0
+
   - id: control_leds_voice_assistant_idle_phase
     then:
       - if:

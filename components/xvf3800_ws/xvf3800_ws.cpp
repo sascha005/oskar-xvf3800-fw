@@ -180,36 +180,52 @@ void Xvf3800Ws::handle_binary_(const uint8_t *data, size_t len) {
   this->last_audio_rx_ms_ = millis();
 }
 
-void Xvf3800Ws::handle_text_(const std::string &text) {
-  auto pos = text.find("\"phase\"");
+static bool json_str_field(const std::string &text, const char *key, std::string *out) {
+  std::string k = std::string("\"") + key + "\"";
+  auto pos = text.find(k);
   if (pos == std::string::npos) {
-    return;
+    return false;
   }
-  pos = text.find(':', pos);
+  pos = text.find(':', pos + k.size());
   if (pos == std::string::npos) {
-    return;
+    return false;
   }
-  auto q1 = text.find('"', pos);
+  auto q1 = text.find('"', pos + 1);
   if (q1 == std::string::npos) {
-    return;
+    return false;
   }
   auto q2 = text.find('"', q1 + 1);
   if (q2 == std::string::npos) {
-    return;
+    return false;
   }
-  std::string phase = text.substr(q1 + 1, q2 - q1 - 1);
-  int p = 0;
-  if (phase == "listening") {
-    p = 1;
-  } else if (phase == "thinking") {
-    p = 2;
-  } else if (phase == "speaking" || phase == "replying") {
-    p = 3;
-  } else {
-    p = 0;
+  *out = text.substr(q1 + 1, q2 - q1 - 1);
+  return true;
+}
+
+void Xvf3800Ws::handle_text_(const std::string &text) {
+  std::string v;
+  if (json_str_field(text, "phase", &v)) {
+    int p = 0;
+    if (v == "listening") {
+      p = 1;
+    } else if (v == "thinking") {
+      p = 2;
+    } else if (v == "speaking" || v == "replying") {
+      p = 3;
+    }
+    this->phase_ = p;
+    ESP_LOGD(TAG, "phase=%s", v.c_str());
   }
-  this->phase_ = p;
-  ESP_LOGD(TAG, "phase=%s", phase.c_str());
+  if (json_str_field(text, "mode", &v)) {
+    int m = 0;
+    if (v == "local") {
+      m = 1;
+    } else if (v == "cloud") {
+      m = 2;
+    }
+    this->mode_ = m;
+    ESP_LOGD(TAG, "mode=%s", v.c_str());
+  }
 }
 
 void Xvf3800Ws::on_mic_data_(const std::vector<uint8_t> &data) {

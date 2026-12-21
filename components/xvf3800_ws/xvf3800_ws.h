@@ -27,6 +27,8 @@ class Xvf3800Ws : public Component {
 
   /// 0 = idle, 1 = listening, 2 = thinking, 3 = speaking
   int get_phase() const { return this->phase_; }
+  /// 0 = auto, 1 = local, 2 = cloud
+  int get_mode() const { return this->mode_; }
   bool is_ws_connected() const { return this->ws_connected_; }
 
  protected:
@@ -44,6 +46,7 @@ class Xvf3800Ws : public Component {
   void *ws_handle_{nullptr};
   bool ws_connected_{false};
   int phase_{0};
+  int mode_{0};
 
   uint32_t last_audio_rx_ms_{0};
   uint8_t *rx_buf_{nullptr};
