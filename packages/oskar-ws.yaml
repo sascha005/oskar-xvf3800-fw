@@ -43,6 +43,25 @@ interval:
             id(oskar_route_mode) = md;
             changed = true;
           }
+          // Beam-Lock-Befehle vom Server (nur wirksam, wenn der HA-Schalter "Beam lock" an ist)
+          static int last_beam_seq = -1;
+          static bool beam_locked = false;
+          int bseq = id(oskar_ws).get_beam_seq();
+          bool beam_on = id(beam_lock_enabled).state;
+          if (bseq != last_beam_seq) {
+            last_beam_seq = bseq;
+            if (id(oskar_ws).get_beam_lock() && beam_on) {
+              id(respeaker).lock_beam();
+              beam_locked = true;
+            } else if (beam_locked) {
+              id(respeaker).unlock_beam();
+              beam_locked = false;
+            }
+          }
+          if (!beam_on && beam_locked) {
+            id(respeaker).unlock_beam();
+            beam_locked = false;
+          }
           if (changed) {
             id(control_leds).execute();
           }

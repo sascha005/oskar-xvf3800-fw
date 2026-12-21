@@ -226,6 +226,12 @@ void Xvf3800Ws::handle_text_(const std::string &text) {
     this->mode_ = m;
     ESP_LOGD(TAG, "mode=%s", v.c_str());
   }
+  if (json_str_field(text, "action", &v)) {
+    // {"type":"beam","action":"lock"|"unlock"}
+    this->beam_lock_ = (v == "lock");
+    this->beam_seq_++;
+    ESP_LOGD(TAG, "beam action=%s", v.c_str());
+  }
 }
 
 void Xvf3800Ws::on_mic_data_(const std::vector<uint8_t> &data) {

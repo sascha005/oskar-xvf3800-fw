@@ -29,6 +29,9 @@ class Xvf3800Ws : public Component {
   int get_phase() const { return this->phase_; }
   /// 0 = auto, 1 = local, 2 = cloud
   int get_mode() const { return this->mode_; }
+  /// Beam-Lock-Befehle vom Server (Sequenzzaehler + Zielzustand)
+  int get_beam_seq() const { return this->beam_seq_; }
+  bool get_beam_lock() const { return this->beam_lock_; }
   bool is_ws_connected() const { return this->ws_connected_; }
 
  protected:
@@ -47,6 +50,8 @@ class Xvf3800Ws : public Component {
   bool ws_connected_{false};
   int phase_{0};
   int mode_{0};
+  int beam_seq_{0};
+  bool beam_lock_{false};
 
   uint32_t last_audio_rx_ms_{0};
   uint8_t *rx_buf_{nullptr};
