@@ -55,6 +55,15 @@ switch:
     entity_category: config
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+  # Oskar: halbautomatischer Beam-Lock (Server meldet Rufwort -> Beam auf die aktuelle
+  # DOA-Richtung fixieren, 30 s halten). Aus = Original-Firmware-Verhalten.
+  - platform: template
+    id: beam_lock_semi
+    name: "Beam lock Halbautomatik"
+    icon: "mdi:target"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
 
 audio_file:
   - id: mute_switch_on_sound

@@ -47,7 +47,7 @@ interval:
           static int last_beam_seq = -1;
           static bool beam_locked = false;
           int bseq = id(oskar_ws).get_beam_seq();
-          bool beam_on = id(beam_lock_enabled).state;
+          bool beam_on = id(beam_lock_semi).state;
           if (bseq != last_beam_seq) {
             last_beam_seq = bseq;
             if (id(oskar_ws).get_beam_lock() && beam_on) {
