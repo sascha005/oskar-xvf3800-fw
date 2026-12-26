@@ -247,6 +247,37 @@ number:
     icon: "mdi:microphone-message"
     on_value:
       - lambda: id(respeaker).set_asr_out_gain(x);
+  # External gain applied to the far-end (playback) reference: use it when the
+  # echo the mic hears is louder or quieter than the digital reference.
+  - platform: template
+    name: "AEC far-end gain"
+    id: aec_far_extgain
+    optimistic: true
+    restore_value: yes
+    initial_value: 0.0
+    min_value: -20.0
+    max_value: 20.0
+    step: 0.5
+    unit_of_measurement: dB
+    entity_category: config
+    icon: "mdi:volume-equal"
+    on_value:
+      - lambda: id(xvf_aec).set_far_extgain(x);
+  # Pre-SHF microphone gain. Lower it at high playback volume: XMOS wants the
+  # microphones at least 6 dB below the reference.
+  - platform: template
+    name: "Mic gain (pre SHF)"
+    id: aec_mic_gain
+    optimistic: true
+    restore_value: yes
+    initial_value: 10.0
+    min_value: 1.0
+    max_value: 40.0
+    step: 0.5
+    entity_category: config
+    icon: "mdi:microphone"
+    on_value:
+      - lambda: id(xvf_aec).set_mic_gain(x);
   # Maximum gain of the comms path's AGC. The comms output feeds STT on the
   # default route, so this raises STT there; it does not affect the ASR output.
   - platform: template
@@ -262,6 +293,15 @@ number:
     icon: "mdi:auto-fix"
     on_value:
       - lambda: id(respeaker).set_agc_max_gain(x);
+
+xvf_aec:
+  id: xvf_aec
+  i2c_id: internal_i2c
+  address: 0x2C
+  aec_converged:
+    name: "AEC converged"
+  rt60:
+    name: "AEC RT60"
 
 select:
   # channel 0 -> STT, channel 1 -> micro_wake_word.

@@ -8,7 +8,7 @@ external_components:
       type: git
       url: https://github.com/sascha005/oskar-xvf3800-fw
       ref: main
-    components: [xvf3800_ws]
+    components: [xvf3800_ws, xvf_aec]
     refresh: 0s
 
 xvf3800_ws:
