@@ -28,7 +28,10 @@ void XvfAec::loop() {
   if (!this->profile_applied_ || this->last_poll_ms_ == 0) {
     return;
   }
-  if (millis() - this->last_poll_ms_ < 30000) {
+  // Until both diagnostics have been read once, poll quickly (the servicer is
+  // often busy right after boot), then back off to 30 s.
+  const uint32_t interval = (this->have_converged_ && this->have_rt60_) ? 30000 : 5000;
+  if (millis() - this->last_poll_ms_ < interval) {
     return;
   }
   this->last_poll_ms_ = millis();
@@ -65,6 +68,7 @@ bool XvfAec::read_i32(uint8_t resid, uint8_t cmd, int32_t *out) {
     ESP_LOGV(TAG, "read %u/%u failed: %d", resid, cmd, (int) err);
     return false;
   }
+  this->last_status_ = resp[0];
   if (resp[0] != CTRL_DONE) {
     ESP_LOGV(TAG, "read %u/%u status 0x%02X", resid, cmd, resp[0]);
     return false;
@@ -81,6 +85,7 @@ bool XvfAec::read_f32(uint8_t resid, uint8_t cmd, float *out) {
     ESP_LOGV(TAG, "read %u/%u failed: %d", resid, cmd, (int) err);
     return false;
   }
+  this->last_status_ = resp[0];
   if (resp[0] != CTRL_DONE) {
     ESP_LOGV(TAG, "read %u/%u status 0x%02X", resid, cmd, resp[0]);
     return false;
@@ -133,16 +138,36 @@ void XvfAec::apply_profile_() {
 void XvfAec::poll_state_() {
   int32_t converged = 0;
   float rt60 = 0.0f;
-  bool have_converged = this->read_i32(AEC_SERVICER_RESID, AEC_CONVERGED_CMD, &converged);
-  bool have_rt60 = this->read_f32(AEC_SERVICER_RESID, AEC_RT60_CMD, &rt60);
+  bool have_converged = false;
+  bool have_rt60 = false;
+  for (int attempt = 0; attempt < 3 && !(have_converged && have_rt60); attempt++) {
+    if (!have_converged) {
+      have_converged = this->read_i32(AEC_SERVICER_RESID, AEC_CONVERGED_CMD, &converged);
+    }
+    if (!have_rt60) {
+      have_rt60 = this->read_f32(AEC_SERVICER_RESID, AEC_RT60_CMD, &rt60);
+    }
+    if (!(have_converged && have_rt60)) {
+      delay(50);
+    }
+  }
+  if (!have_converged || !have_rt60) {
+    if (this->last_warn_ms_ == 0 || millis() - this->last_warn_ms_ > 60000) {
+      this->last_warn_ms_ = millis();
+      ESP_LOGW(TAG, "AEC status read incomplete: converged=%s rt60=%s status=0x%02X",
+               have_converged ? "ok" : "fail", have_rt60 ? "ok" : "fail", this->last_status_);
+    }
+  }
 
   if (have_converged) {
+    this->have_converged_ = true;
     ESP_LOGD(TAG, "AEC converged: %s", converged ? "yes" : "no");
     if (this->aec_converged_sensor_ != nullptr) {
       this->aec_converged_sensor_->publish_state((float) converged);
     }
   }
   if (have_rt60) {
+    this->have_rt60_ = true;
     ESP_LOGD(TAG, "AEC RT60: %.3f s", rt60);
     if (this->rt60_sensor_ != nullptr) {
       this->rt60_sensor_->publish_state(rt60);

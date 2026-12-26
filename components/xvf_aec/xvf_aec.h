@@ -52,7 +52,11 @@ class XvfAec : public Component, public i2c::I2CDevice {
   void poll_state_();
 
   bool profile_applied_{false};
+  bool have_converged_{false};
+  bool have_rt60_{false};
   uint32_t last_poll_ms_{0};
+  uint32_t last_warn_ms_{0};
+  uint8_t last_status_{0};
   float pending_far_extgain_{NAN};
   float pending_mic_gain_{NAN};
   sensor::Sensor *aec_converged_sensor_{nullptr};
