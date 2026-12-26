@@ -226,6 +226,19 @@ void Xvf3800Ws::handle_text_(const std::string &text) {
     this->mode_ = m;
     ESP_LOGD(TAG, "mode=%s", v.c_str());
   }
+  if (json_str_field(text, "type", &v) && v == "flush") {
+    // {"type":"flush"} - Barge-in/Stop: gepuffertes Audio verwerfen, Wiedergabe abbrechen.
+    {
+      std::lock_guard<std::mutex> lock(this->rx_mutex_);
+      this->rx_head_ = 0;
+      this->rx_tail_ = 0;
+      this->rx_fill_ = 0;
+    }
+    if (this->speaker_ != nullptr && this->speaker_->is_running()) {
+      this->speaker_->stop();
+    }
+    ESP_LOGI(TAG, "audio flushed");
+  }
   if (json_str_field(text, "action", &v)) {
     // {"type":"beam","action":"lock"|"unlock"}
     this->beam_lock_ = (v == "lock");
